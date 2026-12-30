@@ -1,0 +1,252 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0b1220;
+  --border: #2c3e5e;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent: #facc15;
+  --warn: #fb923c;
+  --focus-ring: 4px solid #facc15;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  overflow: hidden;
+}
+
+.app-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 84px 16px 16px;
+  gap: 10px;
+  background: var(--bg);
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+}
+
+.menu-button {
+  width: 100%;
+  min-height: 88px;
+  padding: 12px 18px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu-button:focus-visible,
+.action-button:focus-visible,
+.field-input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.menu-badge {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.panel-stack,
+.live-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.info-card,
+.detail-panel {
+  padding: 14px 16px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.info-card.compact {
+  padding: 10px 14px;
+  gap: 4px;
+}
+
+.info-title,
+.live-title,
+.detail-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.info-body,
+.detail-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.info-meta {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.live-readout {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.status-accent {
+  margin: 0;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.status-warn {
+  margin: 0;
+  font-size: 15px;
+  color: var(--warn);
+}
+
+.btn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+.action-button {
+  flex: 1;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: #132038;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.action-button.secondary {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.action-button.small {
+  min-height: 54px;
+  font-size: 17px;
+  padding: 8px 10px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.field-input {
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: #000000;
+  color: var(--text);
+  font-size: 20px;
+}
+
+.sky-canvas {
+  width: 100%;
+  height: 260px;
+  background: #000000;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.menu-list.compact-home {
+  gap: 8px;
+}
+
+.menu-button.compact-item {
+  min-height: 74px;
+  font-size: 20px;
+  padding: 10px 16px;
+}
+
+.scroll-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.list-row-btn {
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.list-row-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
