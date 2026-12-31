@@ -45,14 +45,18 @@ export interface CalibrationData {
 
 export interface AxisMappingConfig {
   /**
-   * Forward vector of the device/glasses in device coordinates:
-   * Default `[0, 0, -1]` assumes camera/viewer looks out the back of the device (-Z).
-   * Configurable for real Ray-Ban Display hardware verification in Prompt 11.
+   * Coordinate mapping mode:
+   * - `'glasses-direct'`: verified on Meta Ray-Ban Display real readings
+   *   (Centro a=119.8 b=83.9; Sx90 a=42.1 b=79.9; Dx90 a=201.5 b=105.1; Basso a=116.8 b=29.3; Alto a=118.4 b=164.0).
+   *   `azimuth = alpha` (clockwise), `altitude = beta - 90` (ignores noisy gamma swing).
+   * - `'w3c-matrix'`: full W3C Z-X'-Y'' rotation matrix with `forwardVector`.
    */
+  mode: 'glasses-direct' | 'w3c-matrix';
   forwardVector: [number, number, number];
 }
 
 export const DEFAULT_AXIS_MAPPING: AxisMappingConfig = {
+  mode: 'glasses-direct',
   forwardVector: [0, 0, -1],
 };
 

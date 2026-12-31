@@ -64,6 +64,21 @@ export function orientationToForwardVector(
     return null;
   }
 
+  if (axis.mode === 'glasses-direct') {
+    // Verified on all 5 real Meta Ray-Ban Display poses:
+    // Turning left decreases alpha, turning right increases alpha -> azimuth = alpha.
+    // Looking down/up changes beta around 90° (horizon) -> altitude = beta - 90.
+    // Converts directly to continuous ENU unit vector to avoid noisy gamma gimbal-lock.
+    const azRad = normAz(sample.alpha) * DEG2RAD;
+    const altRad = clampAlt(sample.beta - 90) * DEG2RAD;
+    const cosAlt = Math.cos(altRad);
+    return {
+      east: cosAlt * Math.sin(azRad),
+      north: cosAlt * Math.cos(azRad),
+      up: Math.sin(altRad),
+    };
+  }
+
   const a = sample.alpha * DEG2RAD;
   const b = sample.beta * DEG2RAD;
   const g = sample.gamma * DEG2RAD;
