@@ -18,6 +18,7 @@ import type { CalibrationData, SensorStatus } from '../sensors/types';
 interface Props {
   calibration: CalibrationData;
   onSaveCalibration: (next: CalibrationData) => void;
+  onOpenDiagnostics: () => void;
 }
 
 const STATUS_LABELS: Record<SensorStatus, string> = {
@@ -32,7 +33,7 @@ const STATUS_LABELS: Record<SensorStatus, string> = {
   error: 'Errore sensori',
 };
 
-export function CalibrationScreen({ calibration, onSaveCalibration }: Props) {
+export function CalibrationScreen({ calibration, onSaveCalibration, onOpenDiagnostics }: Props) {
   const [draftAz, setDraftAz] = useState(calibration.azimuthOffsetDeg);
   const [draftAlt, setDraftAlt] = useState(calibration.altitudeOffsetDeg);
   const [status, setStatus] = useState<SensorStatus>('idle');
@@ -125,6 +126,9 @@ export function CalibrationScreen({ calibration, onSaveCalibration }: Props) {
         </button>
         <button type="button" className="action-button secondary" onClick={handleSave}>
           Salva
+        </button>
+        <button type="button" className="action-button secondary" onClick={onOpenDiagnostics}>
+          Diagnostica
         </button>
       </div>
 

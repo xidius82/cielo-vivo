@@ -6,6 +6,7 @@ import type { LocationState } from './location/types';
 import { HOME_ITEMS, type ScreenId } from './routes';
 import { CalibrationScreen } from './screens/CalibrationScreen';
 import { DetailScreen } from './screens/DetailScreen';
+import { DiagnosticsScreen } from './screens/DiagnosticsScreen';
 import { LiveSkyScreen } from './screens/LiveSkyScreen';
 import { LocationScreen } from './screens/LocationScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -154,7 +155,15 @@ export function App() {
           )}
 
           {screen === 'calibration' && (
-            <CalibrationScreen calibration={calibration} onSaveCalibration={setCalibration} />
+            <CalibrationScreen
+              calibration={calibration}
+              onSaveCalibration={setCalibration}
+              onOpenDiagnostics={() => openScreen('diagnostics')}
+            />
+          )}
+
+          {screen === 'diagnostics' && (
+            <DiagnosticsScreen calibration={calibration} />
           )}
 
           {screen === 'settings' && (

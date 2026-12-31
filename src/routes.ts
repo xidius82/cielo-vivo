@@ -6,10 +6,11 @@ export type ScreenId =
   | 'detail'
   | 'location'
   | 'calibration'
+  | 'diagnostics'
   | 'settings';
 
 export interface HomeMenuItem {
-  id: Exclude<ScreenId, 'home' | 'detail'>;
+  id: Exclude<ScreenId, 'home' | 'detail' | 'diagnostics'>;
   label: string;
 }
 
