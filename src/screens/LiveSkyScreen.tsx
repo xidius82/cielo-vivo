@@ -12,10 +12,12 @@ import type { SavedLocation } from '../location/types';
 import {
   applyCalibration,
   cardinalLabelIt,
-  orientationToGaze,
-  smoothGaze,
+  forwardVectorToGaze,
+  orientationToForwardVector,
+  smoothForwardVector,
   startOrientationListener,
   type OrientationController,
+  type UnitVectorENU,
 } from '../sensors/orientation';
 import type { CalibrationData, SensorStatus } from '../sensors/types';
 
@@ -31,13 +33,24 @@ interface Props {
 export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibration }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<OrientationController | null>(null);
-  const smoothRef = useRef<{ azimuthDeg: number; altitudeDeg: number } | null>(null);
+  const smoothVecRef = useRef<UnitVectorENU | null>(null);
+  const frozenRef = useRef(false);
+  const calibrationRef = useRef(calibration);
   const [sensorStatus, setSensorStatus] = useState<SensorStatus>('idle');
   const [frozen, setFrozen] = useState(false);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [gaze, setGaze] = useState<{ azimuthDeg: number; altitudeDeg: number }>({
     azimuthDeg: 180,
     altitudeDeg: 35,
   });
+
+  useEffect(() => {
+    frozenRef.current = frozen;
+  }, [frozen]);
+
+  useEffect(() => {
+    calibrationRef.current = calibration;
+  }, [calibration]);
 
   // Precompute J2000 unit vectors once
   const starVectors = useMemo(
@@ -65,12 +78,13 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
     stopSensors();
     ctrlRef.current = await startOrientationListener(
       (sample) => {
-        if (frozen) return;
-        const raw = orientationToGaze(sample);
-        if (!raw) return;
-        const sm = smoothGaze(smoothRef.current, raw);
-        smoothRef.current = sm;
-        setGaze(applyCalibration(sm, calibration));
+        if (frozenRef.current) return;
+        const vec = orientationToForwardVector(sample);
+        if (!vec) return; // Keep last valid gaze, never reset to center
+        const smVec = smoothForwardVector(smoothVecRef.current, vec);
+        smoothVecRef.current = smVec;
+        const rawGaze = forwardVectorToGaze(smVec, sample.webkitCompassHeading);
+        setGaze(applyCalibration(rawGaze, calibrationRef.current));
       },
       (s) => setSensorStatus(s),
     );
@@ -98,70 +112,97 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, w, h);
+    try {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
 
-    const transform = createSkyTransform(observer, new Date());
-    const basis = createScreenBasis(gaze.azimuthDeg, gaze.altitudeDeg, 50, w, h);
+      const transform = createSkyTransform(observer, new Date());
+      const basis = createScreenBasis(gaze.azimuthDeg, gaze.altitudeDeg, 50, w, h);
 
-    // Draw constellation lines for identified constellation
-    if (record) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
+      // Draw horizon line (altitude = 0°) whenever visible inside the FOV
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
       ctx.beginPath();
-      for (const [iA, iB] of record.lines) {
-        const hA = transform.unitVectorToHorizontal(
-          starVectors[iA][0],
-          starVectors[iA][1],
-          starVectors[iA][2],
-        );
-        const hB = transform.unitVectorToHorizontal(
-          starVectors[iB][0],
-          starVectors[iB][1],
-          starVectors[iB][2],
-        );
-        const pA = projectPoint(basis, hA.azimuthDeg, hA.altitudeDeg);
-        const pB = projectPoint(basis, hB.azimuthDeg, hB.altitudeDeg);
-        if (pA && pB && (pA.inBounds || pB.inBounds)) {
-          ctx.moveTo(pA.x, pA.y);
-          ctx.lineTo(pB.x, pB.y);
+      let startedHorizon = false;
+      for (let dAz = -60; dAz <= 60; dAz += 5) {
+        const pH = projectPoint(basis, gaze.azimuthDeg + dAz, 0);
+        if (pH && pH.inBounds) {
+          if (!startedHorizon) {
+            ctx.moveTo(pH.x, pH.y);
+            startedHorizon = true;
+          } else {
+            ctx.lineTo(pH.x, pH.y);
+          }
+        } else {
+          startedHorizon = false;
         }
       }
       ctx.stroke();
-    }
+      ctx.setLineDash([]);
 
-    // Draw visible stars sized by magnitude
-    for (let i = 0; i < starVectors.length; i++) {
-      const mag = dataset.stars[i][3];
-      const hor = transform.unitVectorToHorizontal(
-        starVectors[i][0],
-        starVectors[i][1],
-        starVectors[i][2],
-      );
-      if (hor.altitudeDeg <= 0) continue;
-      const p = projectPoint(basis, hor.azimuthDeg, hor.altitudeDeg);
-      if (!p || !p.inBounds) continue;
-      const radius = Math.max(1, 3.8 - mag * 0.5);
-      ctx.fillStyle = mag < 1.5 ? '#fde68a' : '#f8fafc';
+      // Draw constellation lines for identified constellation
+      if (record) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (const [iA, iB] of record.lines) {
+          const hA = transform.unitVectorToHorizontal(
+            starVectors[iA][0],
+            starVectors[iA][1],
+            starVectors[iA][2],
+          );
+          const hB = transform.unitVectorToHorizontal(
+            starVectors[iB][0],
+            starVectors[iB][1],
+            starVectors[iB][2],
+          );
+          const pA = projectPoint(basis, hA.azimuthDeg, hA.altitudeDeg);
+          const pB = projectPoint(basis, hB.azimuthDeg, hB.altitudeDeg);
+          if (pA && pB && (pA.inBounds || pB.inBounds)) {
+            ctx.moveTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Draw visible stars above the horizon that fall inside the FOV
+      for (let i = 0; i < starVectors.length; i++) {
+        const mag = dataset.stars[i][3];
+        const hor = transform.unitVectorToHorizontal(
+          starVectors[i][0],
+          starVectors[i][1],
+          starVectors[i][2],
+        );
+        if (hor.altitudeDeg <= 0) continue;
+        const p = projectPoint(basis, hor.azimuthDeg, hor.altitudeDeg);
+        if (!p || !p.inBounds) continue;
+        const radius = Math.max(1, 3.8 - mag * 0.5);
+        ctx.fillStyle = mag < 1.5 ? '#fde68a' : '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Central reticle
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      const cx = w / 2;
+      const cy = h / 2;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(cx - 12, cy);
+      ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12);
+      ctx.lineTo(cx, cy + 12);
+      ctx.stroke();
+      if (renderError) setRenderError(null);
+    } catch {
+      setRenderError('Errore di disegno del cielo. Riprova.');
     }
-
-    // Central reticle
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
-    const cx = w / 2;
-    const cy = h / 2;
-    ctx.beginPath();
-    ctx.moveTo(cx - 12, cy);
-    ctx.lineTo(cx + 12, cy);
-    ctx.moveTo(cx, cy - 12);
-    ctx.lineTo(cx, cy + 12);
-    ctx.stroke();
-  }, [observer, gaze, record, starVectors]);
+  }, [observer, gaze, record, starVectors, renderError]);
 
   if (!observer) {
     return (
@@ -190,6 +231,11 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
         aria-label="Mappa stellare guida approssimativa"
       />
       <div className="info-card compact">
+        {renderError && (
+          <p className="status-warn" role="alert">
+            {renderError}
+          </p>
+        )}
         {gaze.altitudeDeg <= 0 ? (
           <p className="status-warn">Sotto l&apos;orizzonte — alza lo sguardo</p>
         ) : (

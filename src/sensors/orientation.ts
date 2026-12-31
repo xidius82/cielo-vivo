@@ -39,14 +39,20 @@ export function cardinalLabelIt(azimuthDeg: number): string {
   return dirs[idx];
 }
 
+export interface UnitVectorENU {
+  east: number;
+  north: number;
+  up: number;
+}
+
 /**
  * Converts W3C Euler angles (alpha, beta, gamma) in degrees into a world-frame
- * forward vector [east, north, up], then extracts (azimuthDeg, altitudeDeg).
+ * unit forward vector in ENU: [east, north, up].
  */
-export function orientationToGaze(
+export function orientationToForwardVector(
   sample: RawOrientationSample,
   axis: AxisMappingConfig = DEFAULT_AXIS_MAPPING,
-): { azimuthDeg: number; altitudeDeg: number } | null {
+): UnitVectorENU | null {
   if (
     sample.alpha === null ||
     sample.beta === null ||
@@ -83,24 +89,66 @@ export function orientationToGaze(
   const r22 = cB * cG;
 
   const [fx, fy, fz] = axis.forwardVector;
-  // World vector in ENU: x=East, y=North, z=Up
   const east = r00 * fx + r01 * fy + r02 * fz;
   const north = r10 * fx + r11 * fy + r12 * fz;
   const up = r20 * fx + r21 * fy + r22 * fz;
 
-  const horiz = Math.hypot(east, north);
-  const altitudeDeg = clampAlt(Math.atan2(up, horiz) * RAD2DEG);
+  const len = Math.hypot(east, north, up);
+  if (!Number.isFinite(len) || len < 1e-6) return null;
+  return { east: east / len, north: north / len, up: up / len };
+}
 
-  // Use webkitCompassHeading when explicitly available (iOS Safari)
+/** Converts an ENU unit forward vector into (azimuthDeg, altitudeDeg). */
+export function forwardVectorToGaze(
+  v: UnitVectorENU,
+  webkitCompassHeading?: number,
+): { azimuthDeg: number; altitudeDeg: number } {
+  const horiz = Math.hypot(v.east, v.north);
+  const altitudeDeg = clampAlt(Math.atan2(v.up, horiz) * RAD2DEG);
+
   let azimuthDeg: number;
-  if (typeof sample.webkitCompassHeading === 'number' && Number.isFinite(sample.webkitCompassHeading)) {
-    azimuthDeg = normAz(sample.webkitCompassHeading);
+  if (typeof webkitCompassHeading === 'number' && Number.isFinite(webkitCompassHeading)) {
+    azimuthDeg = normAz(webkitCompassHeading);
   } else {
-    // atan2(east, north) gives 0=N, 90=E, 180=S, 270=O
-    azimuthDeg = normAz(Math.atan2(east, north) * RAD2DEG);
+    azimuthDeg = normAz(Math.atan2(v.east, v.north) * RAD2DEG);
   }
-
   return { azimuthDeg, altitudeDeg };
+}
+
+/**
+ * Continuous 3D unit-vector smoothing (normalized lerp, avoids separate az/alt wrap & pole issues).
+ */
+export function smoothForwardVector(
+  prev: UnitVectorENU | null,
+  next: UnitVectorENU,
+  alpha: number = SMOOTHING_ALPHA,
+  deadbandDeg: number = DEADBAND_DEG,
+): UnitVectorENU {
+  if (!prev) return next;
+  const dot = Math.max(-1, Math.min(1, prev.east * next.east + prev.north * next.north + prev.up * next.up));
+  const angleDeg = Math.acos(dot) * RAD2DEG;
+  if (angleDeg < deadbandDeg) return prev;
+
+  // For large rapid turns (>35°), respond more directly instead of lagging behind
+  const effAlpha = angleDeg > 35 ? Math.max(alpha, 0.7) : alpha;
+  const x = prev.east * (1 - effAlpha) + next.east * effAlpha;
+  const y = prev.north * (1 - effAlpha) + next.north * effAlpha;
+  const z = prev.up * (1 - effAlpha) + next.up * effAlpha;
+  const len = Math.hypot(x, y, z);
+  if (!Number.isFinite(len) || len < 1e-6) return next;
+  return { east: x / len, north: y / len, up: z / len };
+}
+
+/**
+ * Converts W3C Euler angles (alpha, beta, gamma) in degrees into (azimuthDeg, altitudeDeg).
+ */
+export function orientationToGaze(
+  sample: RawOrientationSample,
+  axis: AxisMappingConfig = DEFAULT_AXIS_MAPPING,
+): { azimuthDeg: number; altitudeDeg: number } | null {
+  const vec = orientationToForwardVector(sample, axis);
+  if (!vec) return null;
+  return forwardVectorToGaze(vec, sample.webkitCompassHeading);
 }
 
 /** Applies manual calibration offsets to raw gaze angles. */

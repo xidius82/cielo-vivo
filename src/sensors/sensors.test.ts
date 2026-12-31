@@ -9,8 +9,11 @@ import {
   applyCalibration,
   cardinalLabelIt,
   evaluateReliability,
+  forwardVectorToGaze,
   isSampleStale,
+  orientationToForwardVector,
   orientationToGaze,
+  smoothForwardVector,
   smoothGaze,
   startOrientationListener,
 } from './orientation';
@@ -123,5 +126,43 @@ describe('Sensors & calibration', () => {
     const ctrl = await startOrientationListener(() => {}, () => {}, fakeWin);
     ctrl.stop();
     expect(removeEventListener).toHaveBeenCalledTimes(1);
+  });
+
+  it('segue rotazioni rapide di 45°, 90° e 135° tramite vettore 3D continuo senza tornare al centro', () => {
+    const base = orientationToForwardVector({ alpha: 0, beta: 90, gamma: 0, absolute: true, timestampMs: 1 })!;
+    for (const delta of [45, 90, 135]) {
+      const next = orientationToForwardVector({ alpha: delta, beta: 90, gamma: 0, absolute: true, timestampMs: 2 })!;
+      const sm = smoothForwardVector(base, next, 0.25, 0.4);
+      const baseGaze = forwardVectorToGaze(base);
+      const nextGaze = forwardVectorToGaze(next);
+      const smGaze = forwardVectorToGaze(sm);
+      expect(Number.isFinite(smGaze.azimuthDeg)).toBe(true);
+      expect(Number.isFinite(smGaze.altitudeDeg)).toBe(true);
+      // Verify smoothed vector actually moved significantly toward target, not back to center
+      const dSm = Math.abs(smGaze.azimuthDeg - baseGaze.azimuthDeg);
+      const dNext = Math.abs(nextGaze.azimuthDeg - baseGaze.azimuthDeg);
+      const normSm = dSm > 180 ? 360 - dSm : dSm;
+      const normNext = dNext > 180 ? 360 - dNext : dNext;
+      expect(normSm).toBeGreaterThan(normNext * 0.6);
+    }
+  });
+
+  it('gestisce attraversamento 350° -> 10° e pitch +60° -> -60° senza NaN', () => {
+    const v1 = orientationToForwardVector({ alpha: 350, beta: 90, gamma: 0, absolute: true, timestampMs: 1 })!;
+    const v2 = orientationToForwardVector({ alpha: 10, beta: 90, gamma: 0, absolute: true, timestampMs: 2 })!;
+    const sm = smoothForwardVector(v1, v2, 0.5, 0);
+    const g = forwardVectorToGaze(sm);
+    expect(Number.isFinite(g.azimuthDeg)).toBe(true);
+    expect(Number.isFinite(g.altitudeDeg)).toBe(true);
+
+    let prev = orientationToForwardVector({ alpha: 0, beta: 150, gamma: 0, absolute: true, timestampMs: 1 });
+    for (const beta of [130, 110, 90, 70, 50, 30]) {
+      const next = orientationToForwardVector({ alpha: 0, beta, gamma: 0, absolute: true, timestampMs: 2 })!;
+      prev = smoothForwardVector(prev, next, 0.5, 0);
+      const pg = forwardVectorToGaze(prev);
+      expect(Number.isFinite(pg.azimuthDeg)).toBe(true);
+      expect(Number.isFinite(pg.altitudeDeg)).toBe(true);
+    }
+    expect(forwardVectorToGaze(prev!).altitudeDeg).toBeLessThan(0);
   });
 });
