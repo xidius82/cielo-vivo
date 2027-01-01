@@ -187,7 +187,7 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
         ctx.fill();
       }
 
-      // Central reticle
+      // Draw central reticle
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 2;
       const cx = w / 2;
@@ -198,6 +198,20 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
       ctx.moveTo(cx, cy - 12);
       ctx.lineTo(cx, cy + 12);
       ctx.stroke();
+
+      // When looking below the horizon, show a subtle directional cue so the
+      // additive display is never blank black.
+      if (gaze.altitudeDeg < 0) {
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `↑ Alza lo sguardo (${Math.round(gaze.altitudeDeg)}°)`,
+          cx,
+          cy + 34,
+        );
+      }
+
       if (renderError) setRenderError(null);
     } catch {
       setRenderError('Errore di disegno del cielo. Riprova.');
