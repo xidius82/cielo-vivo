@@ -26,11 +26,22 @@ const dataset = rawDataset as unknown as SkyDataset;
 interface Props {
   location: SavedLocation | null;
   calibration: CalibrationData;
+  fovDeg?: number;
+  showLines?: boolean;
+  showBelowHorizon?: boolean;
   onGoLocation: () => void;
   onGoCalibration: () => void;
 }
 
-export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibration }: Props) {
+export function LiveSkyScreen({
+  location,
+  calibration,
+  fovDeg = 50,
+  showLines = true,
+  showBelowHorizon = true,
+  onGoLocation,
+  onGoCalibration,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<OrientationController | null>(null);
   const smoothVecRef = useRef<UnitVectorENU | null>(null);
@@ -93,10 +104,7 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
   const nowUtc = new Date();
   const observer = location ? { latDeg: location.latDeg, lonDeg: location.lonDeg } : null;
   const twilight = observer ? getTwilightState(observer, nowUtc) : null;
-  const match =
-    observer && gaze.altitudeDeg > 0
-      ? identifyConstellationByGaze(gaze, observer, nowUtc)
-      : null;
+  const match = observer ? identifyConstellationByGaze(gaze, observer, nowUtc) : null;
   const record = match
     ? dataset.constellations.find((c) => c.code === match.code) ?? null
     : null;
@@ -119,9 +127,9 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
       ctx.fillRect(0, 0, w, h);
 
       const transform = createSkyTransform(observer, new Date());
-      const basis = createScreenBasis(gaze.azimuthDeg, gaze.altitudeDeg, 50, w, h);
+      const basis = createScreenBasis(gaze.azimuthDeg, gaze.altitudeDeg, fovDeg, w, h);
 
-      // Draw horizon line (altitude = 0°) whenever visible inside the FOV
+      // Draw horizon line (altitude = 0°) and cardinal labels inside FOV
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 6]);
@@ -143,11 +151,33 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Draw constellation lines for identified constellation
-      if (record) {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
+      // Cardinal markers along the horizon
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const cardinals: Array<[number, string]> = [
+        [0, 'N'], [45, 'NE'], [90, 'E'], [135, 'SE'],
+        [180, 'S'], [225, 'SO'], [270, 'O'], [315, 'NO'],
+      ];
+      for (const [az, label] of cardinals) {
+        const pC = projectPoint(basis, az, 0);
+        if (pC && pC.inBounds) {
+          ctx.fillText(label, pC.x, pC.y - 6);
+        }
+      }
+
+      // Discrete negative-altitude reference ticks (-10°, -20°, -30°, -45°)
+      ctx.fillStyle = '#475569';
+      ctx.font = '11px system-ui, sans-serif';
+      for (const altTick of [-10, -20, -30, -45]) {
+        const pT = projectPoint(basis, gaze.azimuthDeg, altTick);
+        if (pT && pT.inBounds) {
+          ctx.fillText(`${altTick}°`, pT.x, pT.y - 3);
+        }
+      }
+
+      // Draw constellation lines (bright solid above horizon, dashed dim below)
+      if (record && showLines) {
         for (const [iA, iB] of record.lines) {
           const hA = transform.unitVectorToHorizontal(
             starVectors[iA][0],
@@ -159,17 +189,32 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
             starVectors[iB][1],
             starVectors[iB][2],
           );
+          const below = hA.altitudeDeg <= 0 || hB.altitudeDeg <= 0;
+          if (below && (!showBelowHorizon || (hA.altitudeDeg < -60 && hB.altitudeDeg < -60))) {
+            continue;
+          }
           const pA = projectPoint(basis, hA.azimuthDeg, hA.altitudeDeg);
           const pB = projectPoint(basis, hB.azimuthDeg, hB.altitudeDeg);
           if (pA && pB && (pA.inBounds || pB.inBounds)) {
+            ctx.beginPath();
+            if (below) {
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([4, 4]);
+            } else {
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([]);
+            }
             ctx.moveTo(pA.x, pA.y);
             ctx.lineTo(pB.x, pB.y);
+            ctx.stroke();
           }
         }
-        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
-      // Draw visible stars above the horizon that fall inside the FOV
+      // Draw stars: bright above horizon, attenuated down to -60° if enabled
       for (let i = 0; i < starVectors.length; i++) {
         const mag = dataset.stars[i][3];
         const hor = transform.unitVectorToHorizontal(
@@ -177,11 +222,14 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
           starVectors[i][1],
           starVectors[i][2],
         );
-        if (hor.altitudeDeg <= 0) continue;
+        const isBelow = hor.altitudeDeg <= 0;
+        if (isBelow && (!showBelowHorizon || hor.altitudeDeg < -60)) continue;
         const p = projectPoint(basis, hor.azimuthDeg, hor.altitudeDeg);
         if (!p || !p.inBounds) continue;
-        const radius = Math.max(1, 3.8 - mag * 0.5);
-        ctx.fillStyle = mag < 1.5 ? '#fde68a' : '#f8fafc';
+        const radius = isBelow
+          ? Math.max(0.8, 2.5 - mag * 0.35)
+          : Math.max(1, 3.8 - mag * 0.5);
+        ctx.fillStyle = isBelow ? '#475569' : mag < 1.5 ? '#fde68a' : '#f8fafc';
         ctx.beginPath();
         ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
         ctx.fill();
@@ -199,14 +247,14 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
       ctx.lineTo(cx, cy + 12);
       ctx.stroke();
 
-      // When looking below the horizon, show a subtle directional cue so the
-      // additive display is never blank black.
+      // Clear cue below the horizon so the additive display is never blank
       if (gaze.altitudeDeg < 0) {
+        const riseDeg = Math.round(Math.abs(gaze.altitudeDeg));
         ctx.fillStyle = '#fb923c';
-        ctx.font = 'bold 18px system-ui, sans-serif';
+        ctx.font = 'bold 16px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(
-          `↑ Alza lo sguardo (${Math.round(gaze.altitudeDeg)}°)`,
+          `↑ Alza lo sguardo di ${riseDeg}°`,
           cx,
           cy + 34,
         );
@@ -216,7 +264,7 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
     } catch {
       setRenderError('Errore di disegno del cielo. Riprova.');
     }
-  }, [observer, gaze, record, starVectors, renderError]);
+  }, [observer, gaze, record, starVectors, renderError, fovDeg, showLines, showBelowHorizon]);
 
   if (!observer) {
     return (
@@ -251,7 +299,11 @@ export function LiveSkyScreen({ location, calibration, onGoLocation, onGoCalibra
           </p>
         )}
         {gaze.altitudeDeg <= 0 ? (
-          <p className="status-warn">Sotto l&apos;orizzonte — alza lo sguardo</p>
+          <p className="status-warn">
+            {record
+              ? `${record.nameIt} (${record.code}) — sotto l'orizzonte, alza di ${Math.round(Math.abs(gaze.altitudeDeg))}°`
+              : `Sotto l'orizzonte — alza lo sguardo di ${Math.round(Math.abs(gaze.altitudeDeg))}°`}
+          </p>
         ) : (
           <p className="live-title">
             {record ? `${record.nameIt} (${record.nameLat} · ${record.code})` : 'Costellazione non identificata'}

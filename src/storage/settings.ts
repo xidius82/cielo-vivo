@@ -7,6 +7,7 @@ export interface AppSettings {
   fovDeg: number;
   showLines: boolean;
   showLabels: boolean;
+  showBelowHorizon: boolean;
 }
 
 const STORAGE_KEY = 'cielo_vivo_settings_v1';
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fovDeg: 50,
   showLines: true,
   showLabels: true,
+  showBelowHorizon: true,
 };
 
 export function loadSettings(
@@ -35,6 +37,10 @@ export function loadSettings(
           : DEFAULT_SETTINGS.fovDeg,
       showLines: typeof parsed.showLines === 'boolean' ? parsed.showLines : DEFAULT_SETTINGS.showLines,
       showLabels: typeof parsed.showLabels === 'boolean' ? parsed.showLabels : DEFAULT_SETTINGS.showLabels,
+      showBelowHorizon:
+        typeof parsed.showBelowHorizon === 'boolean'
+          ? parsed.showBelowHorizon
+          : DEFAULT_SETTINGS.showBelowHorizon,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

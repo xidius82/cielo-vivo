@@ -83,6 +83,13 @@ export function SettingsScreen({ settings, onSettingsChange, onClearAll }: Props
           </div>
           <button
             type="button"
+            className="action-button small secondary"
+            onClick={() => update({ showBelowHorizon: !settings.showBelowHorizon })}
+          >
+            Mostra cielo sotto l&apos;orizzonte: {settings.showBelowHorizon ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
             className="action-button secondary"
             onClick={() => {
               clearSavedLocation();

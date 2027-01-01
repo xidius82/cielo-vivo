@@ -120,6 +120,9 @@ export function App() {
             <LiveSkyScreen
               location={locationState.location}
               calibration={calibration}
+              fovDeg={settings.fovDeg}
+              showLines={settings.showLines}
+              showBelowHorizon={settings.showBelowHorizon}
               onGoLocation={() => openScreen('location')}
               onGoCalibration={() => openScreen('calibration')}
             />

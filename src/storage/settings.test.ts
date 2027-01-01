@@ -22,15 +22,20 @@ function createMemoryStorage(): Storage {
 describe('Prompt 9 — Settings persistence', () => {
   it('salva, carica, valida limiti e resetta le impostazioni', () => {
     const store = createMemoryStorage();
-    saveSettings({ schemaVersion: 1, fovDeg: 60, showLines: false, showLabels: true }, store);
+    saveSettings(
+      { schemaVersion: 1, fovDeg: 60, showLines: false, showLabels: true, showBelowHorizon: false },
+      store,
+    );
     expect(loadSettings(store)).toEqual({
       schemaVersion: 1,
       fovDeg: 60,
       showLines: false,
       showLabels: true,
+      showBelowHorizon: false,
     });
     store.setItem('cielo_vivo_settings_v1', '{invalid');
     expect(loadSettings(store)).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.showBelowHorizon).toBe(true);
     expect(resetSettings(store)).toEqual(DEFAULT_SETTINGS);
   });
 });
