@@ -115,6 +115,8 @@ export function orientationToForwardVector(
 
 /** Threshold above which |altitude| is near zenith/nadir and azimuth is undefined. */
 export const POLE_AZIMUTH_LOCK_DEG = 85;
+/** Equivalent horizontal vector length threshold: cos(85°) ≈ 0.0872. */
+const POLE_HORIZ_EPS = Math.cos(POLE_AZIMUTH_LOCK_DEG * DEG2RAD);
 
 /** Converts an ENU unit forward vector into (azimuthDeg, altitudeDeg). */
 export function forwardVectorToGaze(
@@ -125,9 +127,16 @@ export function forwardVectorToGaze(
   const horiz = Math.hypot(v.east, v.north);
   const altitudeDeg = clampAlt(Math.atan2(v.up, horiz) * RAD2DEG);
 
-  // Near zenith/nadir (|alt| >= 85°), azimuth is undefined; hold last valid azimuth
-  if (Math.abs(altitudeDeg) >= POLE_AZIMUTH_LOCK_DEG && typeof lastValidAzimuthDeg === 'number') {
-    return { azimuthDeg: normAz(lastValidAzimuthDeg), altitudeDeg };
+  // Symmetrical zenith/nadir guard: whenever |alt| >= 85° or horiz < cos(85°),
+  // hold the last valid azimuth (or deterministic fallback 0° if no history exists).
+  // Never compute an unstable atan2(east, north) from floating-point noise.
+  if (Math.abs(altitudeDeg) >= POLE_AZIMUTH_LOCK_DEG || horiz < POLE_HORIZ_EPS) {
+    return {
+      azimuthDeg: typeof lastValidAzimuthDeg === 'number' && Number.isFinite(lastValidAzimuthDeg)
+        ? normAz(lastValidAzimuthDeg)
+        : 0,
+      altitudeDeg,
+    };
   }
 
   let azimuthDeg: number;
@@ -180,10 +189,11 @@ export function smoothForwardVector(
 export function orientationToGaze(
   sample: RawOrientationSample,
   axis: AxisMappingConfig = DEFAULT_AXIS_MAPPING,
+  lastValidAzimuthDeg?: number,
 ): { azimuthDeg: number; altitudeDeg: number } | null {
   const vec = orientationToForwardVector(sample, axis);
   if (!vec) return null;
-  return forwardVectorToGaze(vec, sample.webkitCompassHeading);
+  return forwardVectorToGaze(vec, sample.webkitCompassHeading, lastValidAzimuthDeg);
 }
 
 /** Applies manual calibration offsets to raw gaze angles. */

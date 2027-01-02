@@ -199,4 +199,54 @@ describe('Sensors & calibration', () => {
       expect(avgLag).toBeLessThanOrEqual(maxLag);
     }
   });
+
+  it('mantiene azimut coerente in entrata/uscita nadir (-90°) e zenit (+90°) da 0/90/180/270°', () => {
+    for (const startAz of [0, 90, 120, 180, 270]) {
+      // Nadir sequence: 90 -> 30 -> 0 -> 30 -> 90
+      let lastAz = startAz;
+      let prev: ReturnType<typeof orientationToForwardVector> = null;
+      for (const beta of [90, 60, 30, 10, 0, 10, 30, 60, 90]) {
+        const v = orientationToForwardVector({ alpha: startAz, beta, gamma: 0, absolute: true, timestampMs: 1 })!;
+        prev = smoothForwardVector(prev, v);
+        const g = forwardVectorToGaze(prev, undefined, lastAz);
+        if (Math.abs(g.altitudeDeg) < 85) lastAz = g.azimuthDeg;
+        let diff = Math.abs(g.azimuthDeg - startAz);
+        if (diff > 180) diff = 360 - diff;
+        expect(diff).toBeLessThanOrEqual(1);
+      }
+
+      // Zenith sequence: 90 -> 150 -> 180 -> 150 -> 90
+      lastAz = startAz;
+      prev = null;
+      for (const beta of [90, 120, 150, 170, 180, 170, 150, 120, 90]) {
+        const v = orientationToForwardVector({ alpha: startAz, beta, gamma: 0, absolute: true, timestampMs: 1 })!;
+        prev = smoothForwardVector(prev, v);
+        const g = forwardVectorToGaze(prev, undefined, lastAz);
+        if (Math.abs(g.altitudeDeg) < 85) lastAz = g.azimuthDeg;
+        let diff = Math.abs(g.azimuthDeg - startAz);
+        if (diff > 180) diff = 360 - diff;
+        expect(diff).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('avvio diretto a beta=0/180 senza storia e jitter polare rimangono stabili', () => {
+    const gNadir = orientationToGaze({ alpha: 37, beta: 0, gamma: 0, absolute: true, timestampMs: 1 });
+    const gZenith = orientationToGaze({ alpha: 215, beta: 180, gamma: 0, absolute: true, timestampMs: 1 });
+    expect(gNadir!.azimuthDeg).toBe(0);
+    expect(gZenith!.azimuthDeg).toBe(0);
+
+    // Polar jitter (±1° for 60 samples = 3s at 20Hz) must not oscillate azimuth
+    let lastAz = 120;
+    for (let i = 0; i < 60; i++) {
+      const alphaNoise = 120 + (i % 2 === 0 ? 1 : -1);
+      const betaNoise = i % 2 === 0 ? 1 : 0;
+      const g = orientationToGaze(
+        { alpha: alphaNoise, beta: betaNoise, gamma: 0, absolute: true, timestampMs: i * 50 },
+        undefined,
+        lastAz,
+      )!;
+      expect(g.azimuthDeg).toBe(120);
+    }
+  });
 });
