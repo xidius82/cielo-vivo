@@ -21,9 +21,10 @@ export function SearchScreen({ query, onQueryChange, onSelectConstellation }: Pr
         <input
           type="search"
           className="field-input"
+          autoFocus
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="es. Orione, Lyra, Sirius"
+          placeholder="es. Orione, Lyra, Sirius, Betelgeuse"
         />
       </label>
 

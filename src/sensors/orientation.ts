@@ -123,6 +123,7 @@ export function forwardVectorToGaze(
   v: UnitVectorENU,
   webkitCompassHeading?: number,
   lastValidAzimuthDeg?: number,
+  ignoreCompassHeading = false,
 ): { azimuthDeg: number; altitudeDeg: number } {
   const horiz = Math.hypot(v.east, v.north);
   const altitudeDeg = clampAlt(Math.atan2(v.up, horiz) * RAD2DEG);
@@ -140,7 +141,11 @@ export function forwardVectorToGaze(
   }
 
   let azimuthDeg: number;
-  if (typeof webkitCompassHeading === 'number' && Number.isFinite(webkitCompassHeading)) {
+  if (
+    !ignoreCompassHeading &&
+    typeof webkitCompassHeading === 'number' &&
+    Number.isFinite(webkitCompassHeading)
+  ) {
     azimuthDeg = normAz(webkitCompassHeading);
   } else {
     azimuthDeg = normAz(Math.atan2(v.east, v.north) * RAD2DEG);
@@ -193,7 +198,12 @@ export function orientationToGaze(
 ): { azimuthDeg: number; altitudeDeg: number } | null {
   const vec = orientationToForwardVector(sample, axis);
   if (!vec) return null;
-  return forwardVectorToGaze(vec, sample.webkitCompassHeading, lastValidAzimuthDeg);
+  return forwardVectorToGaze(
+    vec,
+    sample.webkitCompassHeading,
+    lastValidAzimuthDeg,
+    axis.mode === 'glasses-direct',
+  );
 }
 
 /** Applies manual calibration offsets to raw gaze angles. */

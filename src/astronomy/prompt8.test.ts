@@ -12,6 +12,7 @@ describe('Prompt 8 — Search & Visibility ranking', () => {
     expect(searchConstellations(dataset, 'lyra')[0]?.code).toBe('Lyr');
     expect(searchConstellations(dataset, 'UMi')[0]?.code).toBe('UMi');
     expect(searchConstellations(dataset, 'sirius')[0]?.code).toBe('CMa');
+    expect(searchConstellations(dataset, 'Betelgeuse')[0]?.code).toBe('Ori');
   });
 
   it('gestisce accenti e query senza risultati', () => {

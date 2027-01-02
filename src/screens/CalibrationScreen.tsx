@@ -33,6 +33,13 @@ const STATUS_LABELS: Record<SensorStatus, string> = {
   error: 'Errore sensori',
 };
 
+const RELIABILITY_LABELS_IT: Record<string, string> = {
+  good: 'buona',
+  approximate: 'approssimativa',
+  'needs-calibration': 'da calibrare',
+  unavailable: 'non disponibile',
+};
+
 export function CalibrationScreen({ calibration, onSaveCalibration, onOpenDiagnostics }: Props) {
   const [draftAz, setDraftAz] = useState(calibration.azimuthOffsetDeg);
   const [draftAlt, setDraftAlt] = useState(calibration.altitudeOffsetDeg);
@@ -104,7 +111,7 @@ export function CalibrationScreen({ calibration, onSaveCalibration, onOpenDiagno
       <div className="info-card">
         <p className="info-title">Stato: {STATUS_LABELS[status]}</p>
         <p className="info-meta">
-          Affidabilità: {reliability} · Offset Az {draftAz >= 0 ? `+${draftAz}` : draftAz}° · Alt{' '}
+          Affidabilità: {RELIABILITY_LABELS_IT[reliability] ?? reliability} · Offset Az {draftAz >= 0 ? `+${draftAz}` : draftAz}° · Alt{' '}
           {draftAlt >= 0 ? `+${draftAlt}` : draftAlt}°
         </p>
         {adjusted ? (

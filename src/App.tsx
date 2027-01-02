@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as MrbdApp } from '@wearables-ui-toolkit/mrbd/App';
 import { Page } from '@wearables-ui-toolkit/mrbd/Page';
+import { classifyLocationStatus } from './location/geolocation';
 import { loadSavedLocation } from './location/storage';
 import type { LocationState } from './location/types';
 import { HOME_ITEMS, type ScreenId } from './routes';
@@ -16,9 +17,26 @@ import { loadCalibration } from './sensors/calibration-storage';
 import type { CalibrationData } from './sensors/types';
 import { loadSettings, type AppSettings } from './storage/settings';
 
+function parseInitialHash(): { screen: ScreenId; code?: string } {
+  if (typeof window === 'undefined') return { screen: 'home' };
+  const raw = window.location.hash.replace(/^#/, '');
+  if (!raw || raw === 'home') return { screen: 'home' };
+  const validScreens: readonly ScreenId[] = [
+    'live', 'visible', 'search', 'location', 'calibration', 'settings', 'diagnostics',
+  ];
+  if (validScreens.includes(raw as ScreenId)) {
+    return { screen: raw as ScreenId };
+  }
+  if (raw.startsWith('detail-') && raw.length > 7) {
+    return { screen: 'detail', code: raw.slice(7) };
+  }
+  return { screen: 'home' };
+}
+
 export function App() {
-  const [screen, setScreen] = useState<ScreenId>('home');
-  const [selectedCode, setSelectedCode] = useState<string>('Ori');
+  const initialRoute = parseInitialHash();
+  const [screen, setScreen] = useState<ScreenId>(initialRoute.screen);
+  const [selectedCode, setSelectedCode] = useState<string>(initialRoute.code ?? 'Ori');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [lastFocusedId, setLastFocusedId] = useState<ScreenId>('live');
   const buttonRefs = useRef<Partial<Record<ScreenId, HTMLButtonElement | null>>>({});
@@ -26,7 +44,15 @@ export function App() {
   const [locationState, setLocationState] = useState<LocationState>(() => {
     const saved = loadSavedLocation();
     if (!saved) return { status: 'idle', location: null };
-    return { status: saved.source === 'gps' ? 'granted-gps' : 'manual', location: saved };
+    const status = classifyLocationStatus(saved);
+    return {
+      status,
+      location: saved,
+      errorMessage:
+        status === 'stale-or-inaccurate'
+          ? 'Posizione vecchia o imprecisa: aggiorna GPS o inserisci manualmente.'
+          : undefined,
+    };
   });
 
   const [calibration, setCalibration] = useState<CalibrationData>(() => loadCalibration());
@@ -77,7 +103,9 @@ export function App() {
   const activeItem = HOME_ITEMS.find((item) => item.id === screen);
   const locBadge = locationState.location
     ? locationState.location.source === 'gps'
-      ? 'GPS'
+      ? locationState.status === 'stale-or-inaccurate'
+        ? 'GPS (vecchio)'
+        : 'GPS'
       : 'Manuale'
     : 'Non impostata';
 
@@ -122,6 +150,7 @@ export function App() {
               calibration={calibration}
               fovDeg={settings.fovDeg}
               showLines={settings.showLines}
+              showLabels={settings.showLabels}
               showBelowHorizon={settings.showBelowHorizon}
               onGoLocation={() => openScreen('location')}
               onGoCalibration={() => openScreen('calibration')}
@@ -148,7 +177,7 @@ export function App() {
             <DetailScreen
               code={selectedCode}
               location={locationState.location}
-              currentGaze={{ azimuthDeg: 180, altitudeDeg: 35 }}
+              currentGaze={null}
               onOpenLive={() => openScreen('live')}
             />
           )}

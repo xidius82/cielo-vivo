@@ -28,6 +28,7 @@ interface Props {
   calibration: CalibrationData;
   fovDeg?: number;
   showLines?: boolean;
+  showLabels?: boolean;
   showBelowHorizon?: boolean;
   onGoLocation: () => void;
   onGoCalibration: () => void;
@@ -38,6 +39,7 @@ export function LiveSkyScreen({
   calibration,
   fovDeg = 50,
   showLines = true,
+  showLabels = true,
   showBelowHorizon = true,
   onGoLocation,
   onGoCalibration,
@@ -159,28 +161,30 @@ export function LiveSkyScreen({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Cardinal markers along the horizon
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 12px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      const cardinals: Array<[number, string]> = [
-        [0, 'N'], [45, 'NE'], [90, 'E'], [135, 'SE'],
-        [180, 'S'], [225, 'SO'], [270, 'O'], [315, 'NO'],
-      ];
-      for (const [az, label] of cardinals) {
-        const pC = projectPoint(basis, az, 0);
-        if (pC && pC.inBounds) {
-          ctx.fillText(label, pC.x, pC.y - 6);
+      // Cardinal markers and negative-altitude ticks (controlled by showLabels setting)
+      if (showLabels) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const cardinals: Array<[number, string]> = [
+          [0, 'N'], [45, 'NE'], [90, 'E'], [135, 'SE'],
+          [180, 'S'], [225, 'SO'], [270, 'O'], [315, 'NO'],
+        ];
+        for (const [az, label] of cardinals) {
+          const pC = projectPoint(basis, az, 0);
+          if (pC && pC.inBounds) {
+            ctx.fillText(label, pC.x, pC.y - 6);
+          }
         }
-      }
 
-      // Discrete negative-altitude reference ticks (-10°, -20°, -30°, -45°)
-      ctx.fillStyle = '#475569';
-      ctx.font = '11px system-ui, sans-serif';
-      for (const altTick of [-10, -20, -30, -45]) {
-        const pT = projectPoint(basis, gaze.azimuthDeg, altTick);
-        if (pT && pT.inBounds) {
-          ctx.fillText(`${altTick}°`, pT.x, pT.y - 3);
+        // Discrete negative-altitude reference ticks (-10°, -20°, -30°, -45°)
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px system-ui, sans-serif';
+        for (const altTick of [-10, -20, -30, -45]) {
+          const pT = projectPoint(basis, gaze.azimuthDeg, altTick);
+          if (pT && pT.inBounds) {
+            ctx.fillText(`${altTick}°`, pT.x, pT.y - 3);
+          }
         }
       }
 
@@ -306,7 +310,11 @@ export function LiveSkyScreen({
             {renderError}
           </p>
         )}
-        {gaze.altitudeDeg <= 0 ? (
+        {Math.round(gaze.altitudeDeg) === 0 ? (
+          <p className="live-title">
+            {record ? `${record.nameIt} (${record.code}) — sull'orizzonte` : "Sull'orizzonte"}
+          </p>
+        ) : gaze.altitudeDeg < 0 ? (
           <p className="status-warn">
             {record
               ? `${record.nameIt} (${record.code}) — sotto l'orizzonte, alza di ${Math.round(Math.abs(gaze.altitudeDeg))}°`

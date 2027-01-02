@@ -14,7 +14,7 @@ const dataset = rawDataset as unknown as SkyDataset;
 interface Props {
   code: string;
   location: SavedLocation | null;
-  currentGaze: { azimuthDeg: number; altitudeDeg: number };
+  currentGaze: { azimuthDeg: number; altitudeDeg: number } | null;
   onOpenLive: () => void;
 }
 
@@ -31,7 +31,7 @@ export function DetailScreen({ code, location, currentGaze, onOpenLive }: Props)
     );
   }, [location, brightest]);
 
-  const guide = hor ? getGuideDeltas(currentGaze, hor, 5) : null;
+  const guide = hor && currentGaze ? getGuideDeltas(currentGaze, hor, 5) : null;
   const band = hor ? evaluateVisibility(hor.altitudeDeg) : null;
 
   return (
@@ -46,13 +46,20 @@ export function DetailScreen({ code, location, currentGaze, onOpenLive }: Props)
         </p>
         {hor && (
           <p className="info-meta">
-            Posizione attuale: Az {Math.round(hor.azimuthDeg)}° ({cardinalLabelIt(hor.azimuthDeg)})
-            · Alt {Math.round(hor.altitudeDeg)}° · {band === 'hidden' ? 'Sotto orizzonte' : 'Visibile'}
+            Target (stella più luminosa): Az {Math.round(hor.azimuthDeg)}° ({cardinalLabelIt(hor.azimuthDeg)})
+            · Alt {Math.round(hor.altitudeDeg)}° ·{' '}
+            {hor.altitudeDeg < 0
+              ? 'Sotto orizzonte'
+              : hor.altitudeDeg === 0
+                ? "Sull'orizzonte"
+                : band === 'low'
+                  ? 'Bassa'
+                  : 'Visibile'}
           </p>
         )}
       </div>
 
-      {guide && (
+      {guide ? (
         <div className="info-card">
           <p className="info-title">
             {guide.isNear ? 'Ci sei quasi (entro 5°)' : 'Guidami (approssimativo)'}
@@ -67,6 +74,11 @@ export function DetailScreen({ code, location, currentGaze, onOpenLive }: Props)
               : `Giù ${Math.round(Math.abs(guide.deltaAltDeg))}°`}
           </p>
           <p className="info-meta">Distanza angolare: {Math.round(guide.angularSepDeg)}°</p>
+        </div>
+      ) : (
+        <div className="info-card">
+          <p className="info-title">Guida non attiva</p>
+          <p className="info-body">Avvia i sensori in Guarda il cielo per la guida.</p>
         </div>
       )}
 

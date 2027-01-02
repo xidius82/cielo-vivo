@@ -249,4 +249,18 @@ describe('Sensors & calibration', () => {
       expect(g.azimuthDeg).toBe(120);
     }
   });
+
+  it('ignora webkitCompassHeading in modalità glasses-direct', () => {
+    for (const compass of [undefined, 10, 359]) {
+      const g = orientationToGaze({
+        alpha: 120,
+        beta: 90,
+        gamma: 0,
+        absolute: true,
+        webkitCompassHeading: compass,
+        timestampMs: 1,
+      })!;
+      expect(g.azimuthDeg).toBeCloseTo(120, 1);
+    }
+  });
 });
