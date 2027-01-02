@@ -45,6 +45,7 @@ export function LiveSkyScreen({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<OrientationController | null>(null);
   const smoothVecRef = useRef<UnitVectorENU | null>(null);
+  const lastValidAzRef = useRef<number>(180);
   const frozenRef = useRef(false);
   const calibrationRef = useRef(calibration);
   const [sensorStatus, setSensorStatus] = useState<SensorStatus>('idle');
@@ -94,7 +95,14 @@ export function LiveSkyScreen({
         if (!vec) return; // Keep last valid gaze, never reset to center
         const smVec = smoothForwardVector(smoothVecRef.current, vec);
         smoothVecRef.current = smVec;
-        const rawGaze = forwardVectorToGaze(smVec, sample.webkitCompassHeading);
+        const rawGaze = forwardVectorToGaze(
+          smVec,
+          sample.webkitCompassHeading,
+          lastValidAzRef.current,
+        );
+        if (Math.abs(rawGaze.altitudeDeg) < 85) {
+          lastValidAzRef.current = rawGaze.azimuthDeg;
+        }
         setGaze(applyCalibration(rawGaze, calibrationRef.current));
       },
       (s) => setSensorStatus(s),

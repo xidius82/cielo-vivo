@@ -165,4 +165,38 @@ describe('Sensors & calibration', () => {
     }
     expect(forwardVectorToGaze(prev!).altitudeDeg).toBeLessThan(0);
   });
+
+  it('mantiene l’ultimo azimut valido al nadir (-90°) e allo zenit (+90°)', () => {
+    const nadirVec = orientationToForwardVector({ alpha: 15, beta: 0, gamma: 0, absolute: true, timestampMs: 1 })!;
+    const nadirGaze = forwardVectorToGaze(nadirVec, undefined, 120);
+    expect(nadirGaze.altitudeDeg).toBeCloseTo(-90, 1);
+    expect(nadirGaze.azimuthDeg).toBe(120);
+
+    const zenithVec = orientationToForwardVector({ alpha: 240, beta: 180, gamma: 0, absolute: true, timestampMs: 2 })!;
+    const zenithGaze = forwardVectorToGaze(zenithVec, undefined, 120);
+    expect(zenithGaze.altitudeDeg).toBeCloseTo(90, 1);
+    expect(zenithGaze.azimuthDeg).toBe(120);
+  });
+
+  it('rispetta i target di lag medio in movimento (30/60/90°/s)', () => {
+    const dt = 0.05; // 20 Hz (50ms throttle)
+    for (const [speed, maxLag] of [[30, 2.0], [60, 4.0], [90, 6.0]] as const) {
+      let prev = orientationToForwardVector({ alpha: 0, beta: 90, gamma: 0, absolute: true, timestampMs: 0 });
+      const lags: number[] = [];
+      const steps = 40; // 2 seconds
+      for (let i = 1; i <= steps; i++) {
+        const trueAz = speed * i * dt;
+        const next = orientationToForwardVector({ alpha: trueAz, beta: 90, gamma: 0, absolute: true, timestampMs: i * 50 })!;
+        prev = smoothForwardVector(prev, next);
+        if (i >= steps / 2) {
+          const g = forwardVectorToGaze(prev);
+          let err = Math.abs(trueAz - g.azimuthDeg);
+          if (err > 180) err = 360 - err;
+          lags.push(err);
+        }
+      }
+      const avgLag = lags.reduce((a, b) => a + b, 0) / lags.length;
+      expect(avgLag).toBeLessThanOrEqual(maxLag);
+    }
+  });
 });

@@ -113,13 +113,22 @@ export function orientationToForwardVector(
   return { east: east / len, north: north / len, up: up / len };
 }
 
+/** Threshold above which |altitude| is near zenith/nadir and azimuth is undefined. */
+export const POLE_AZIMUTH_LOCK_DEG = 85;
+
 /** Converts an ENU unit forward vector into (azimuthDeg, altitudeDeg). */
 export function forwardVectorToGaze(
   v: UnitVectorENU,
   webkitCompassHeading?: number,
+  lastValidAzimuthDeg?: number,
 ): { azimuthDeg: number; altitudeDeg: number } {
   const horiz = Math.hypot(v.east, v.north);
   const altitudeDeg = clampAlt(Math.atan2(v.up, horiz) * RAD2DEG);
+
+  // Near zenith/nadir (|alt| >= 85°), azimuth is undefined; hold last valid azimuth
+  if (Math.abs(altitudeDeg) >= POLE_AZIMUTH_LOCK_DEG && typeof lastValidAzimuthDeg === 'number') {
+    return { azimuthDeg: normAz(lastValidAzimuthDeg), altitudeDeg };
+  }
 
   let azimuthDeg: number;
   if (typeof webkitCompassHeading === 'number' && Number.isFinite(webkitCompassHeading)) {
@@ -131,7 +140,11 @@ export function forwardVectorToGaze(
 }
 
 /**
- * Continuous 3D unit-vector smoothing (normalized lerp, avoids separate az/alt wrap & pole issues).
+ * Adaptive 3D unit-vector smoothing (normalized lerp).
+ * - Below `deadbandDeg` (0.4°): holds previous vector (zero jitter at rest).
+ * - Gentle motion (0.4°–1.0°): uses `alpha` (0.25) for smoothness.
+ * - Continuous/fast motion (>1.0° per ~50ms sample, i.e. >20°/s): ramps up to 0.90
+ *   so lag stays <= 2° at 30°/s, <= 4° at 60°/s, <= 6° at 90°/s.
  */
 export function smoothForwardVector(
   prev: UnitVectorENU | null,
@@ -144,8 +157,15 @@ export function smoothForwardVector(
   const angleDeg = Math.acos(dot) * RAD2DEG;
   if (angleDeg < deadbandDeg) return prev;
 
-  // For large rapid turns (>35°), respond more directly instead of lagging behind
-  const effAlpha = angleDeg > 35 ? Math.max(alpha, 0.7) : alpha;
+  // Adaptive alpha proportional to instantaneous angular step
+  let effAlpha = alpha;
+  if (angleDeg >= 3.0) {
+    effAlpha = 0.9;
+  } else if (angleDeg >= 1.0) {
+    // Linear ramp from alpha (0.25) at 1.0° to 0.90 at 3.0°
+    effAlpha = alpha + ((angleDeg - 1.0) / 2.0) * (0.9 - alpha);
+  }
+
   const x = prev.east * (1 - effAlpha) + next.east * effAlpha;
   const y = prev.north * (1 - effAlpha) + next.north * effAlpha;
   const z = prev.up * (1 - effAlpha) + next.up * effAlpha;

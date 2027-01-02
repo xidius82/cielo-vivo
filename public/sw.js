@@ -2,7 +2,7 @@
  * Cielo Vivo — Versioned Service Worker (offline app shell).
  * Uses relative paths so it works under GitHub Pages subpaths (/cielo-vivo/).
  */
-const CACHE_NAME = 'cielo-vivo-v5';
+const CACHE_NAME = 'cielo-vivo-v6';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icon-96.png', './icon-192.png'];
 
 self.addEventListener('install', (event) => {
